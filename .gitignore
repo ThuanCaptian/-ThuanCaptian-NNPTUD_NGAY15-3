@@ -57,5 +57,8 @@ typings/
 # dotenv environment variables file
 .env
 
+# JWT RSA keys
+keys/
+
 # next.js build output
 .next

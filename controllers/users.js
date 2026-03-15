@@ -1,7 +1,6 @@
 let userModel = require("../schemas/users");
 let bcrypt = require('bcrypt')
-let jwt = require('jsonwebtoken')
-let fs = require('fs')
+let { signAccessToken } = require('../utils/jwt')
 
 module.exports = {
     CreateAnUser: async function (username, password, email, role, fullName, avatarUrl, status, loginCount) {
@@ -43,10 +42,8 @@ module.exports = {
         })
         if (user) {
             if (bcrypt.compareSync(password, user.password)) {
-                return jwt.sign({
+                return signAccessToken({
                     id: user.id
-                }, 'secret', {
-                    expiresIn: '1d'
                 })
             } else {
                 return false;
@@ -54,5 +51,39 @@ module.exports = {
         } else {
             return false;
         }
+    },
+    ChangePassword: async function (userId, oldPassword, newPassword) {
+        if (!userId || !oldPassword || !newPassword) {
+            return {
+                success: false,
+                message: "thieu du lieu"
+            };
+        }
+
+        let user = await userModel.findOne({
+            _id: userId,
+            isDeleted: false
+        });
+
+        if (!user) {
+            return {
+                success: false,
+                message: "khong tim thay nguoi dung"
+            };
+        }
+
+        if (!bcrypt.compareSync(oldPassword, user.password)) {
+            return {
+                success: false,
+                message: "mat khau cu khong dung"
+            };
+        }
+
+        user.password = newPassword;
+        await user.save();
+
+        return {
+            success: true
+        };
     }
 }
