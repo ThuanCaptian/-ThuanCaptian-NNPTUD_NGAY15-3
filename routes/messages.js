@@ -5,35 +5,6 @@ var messageModel = require("../schemas/messages");
 var userModel = require("../schemas/users");
 var { CheckLogin } = require("../utils/authHandler");
 
-function normalizeMessageContent(body) {
-  if (body.messageContent) {
-    return body.messageContent;
-  }
-
-  if (body.type && body.text !== undefined) {
-    return {
-      type: body.type,
-      text: body.text
-    };
-  }
-
-  if (body.filePath) {
-    return {
-      type: "file",
-      text: body.filePath
-    };
-  }
-
-  if (body.text) {
-    return {
-      type: "text",
-      text: body.text
-    };
-  }
-
-  return null;
-}
-
 router.get("/", CheckLogin, async function (req, res, next) {
   try {
     var currentUserId = String(req.user._id);
@@ -46,7 +17,7 @@ router.get("/", CheckLogin, async function (req, res, next) {
       .populate("from", "_id username email fullName avatarUrl")
       .populate("to", "_id username email fullName avatarUrl");
 
-    var partnerMap = new Map();
+    var partnerMap = {};
     var lastMessages = [];
 
     for (var i = 0; i < allMessages.length; i++) {
@@ -55,8 +26,8 @@ router.get("/", CheckLogin, async function (req, res, next) {
       var toId = String(msg.to && msg.to._id ? msg.to._id : msg.to);
       var partnerId = fromId === currentUserId ? toId : fromId;
 
-      if (!partnerMap.has(partnerId)) {
-        partnerMap.set(partnerId, true);
+      if (!partnerMap[partnerId]) {
+        partnerMap[partnerId] = true;
         lastMessages.push(msg);
       }
     }
@@ -105,7 +76,7 @@ router.post("/", CheckLogin, async function (req, res, next) {
   try {
     var currentUserId = String(req.user._id);
     var to = req.body.to;
-    var messageContent = normalizeMessageContent(req.body);
+    var messageContent = req.body.messageContent;
 
     if (!to) {
       return res.status(400).send({ message: "to la bat buoc" });
@@ -125,10 +96,12 @@ router.post("/", CheckLogin, async function (req, res, next) {
       return res.status(404).send({ message: "user nhan khong ton tai" });
     }
 
-    if (!messageContent || !messageContent.type || !messageContent.text) {
+    if (!messageContent) {
+      return res.status(400).send({ message: "thieu messageContent" });
+    }
+    if (!messageContent.type || !messageContent.text) {
       return res.status(400).send({
-        message:
-          "messageContent khong hop le. Can type (file|text) va text (noi dung hoac duong dan file)"
+        message: "messageContent can co type va text"
       });
     }
 
