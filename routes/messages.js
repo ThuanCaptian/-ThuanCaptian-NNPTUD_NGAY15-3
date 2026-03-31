@@ -36,37 +36,30 @@ function normalizeMessageContent(body) {
 
 router.get("/", CheckLogin, async function (req, res, next) {
   try {
-    var currentUserId = new mongoose.Types.ObjectId(String(req.user._id));
+    var currentUserId = String(req.user._id);
 
-    var lastMessages = await messageModel.aggregate([
-      {
-        $match: {
-          $or: [{ from: currentUserId }, { to: currentUserId }]
-        }
-      },
-      {
-        $addFields: {
-          partner: {
-            $cond: [{ $eq: ["$from", currentUserId] }, "$to", "$from"]
-          }
-        }
-      },
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          _id: "$partner",
-          message: { $first: "$$ROOT" }
-        }
-      },
-      { $replaceRoot: { newRoot: "$message" } },
-      { $project: { partner: 0 } },
-      { $sort: { createdAt: -1 } }
-    ]);
+    var allMessages = await messageModel
+      .find({
+        $or: [{ from: currentUserId }, { to: currentUserId }]
+      })
+      .sort({ createdAt: -1 })
+      .populate("from", "_id username email fullName avatarUrl")
+      .populate("to", "_id username email fullName avatarUrl");
 
-    await messageModel.populate(lastMessages, [
-      { path: "from", select: "_id username email fullName avatarUrl" },
-      { path: "to", select: "_id username email fullName avatarUrl" }
-    ]);
+    var partnerMap = new Map();
+    var lastMessages = [];
+
+    for (var i = 0; i < allMessages.length; i++) {
+      var msg = allMessages[i];
+      var fromId = String(msg.from && msg.from._id ? msg.from._id : msg.from);
+      var toId = String(msg.to && msg.to._id ? msg.to._id : msg.to);
+      var partnerId = fromId === currentUserId ? toId : fromId;
+
+      if (!partnerMap.has(partnerId)) {
+        partnerMap.set(partnerId, true);
+        lastMessages.push(msg);
+      }
+    }
 
     res.send(lastMessages);
   } catch (error) {
